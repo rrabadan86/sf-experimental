@@ -166,7 +166,8 @@ class WhatsAppSender {
       }
 
       if (profilePath) {
-        const isSlimFit = profilePath.includes(EDGE_PROFILE);
+        const profileName = profilePath.split(/[\\\/]/).pop();
+		const isSlimFit = profileName === EDGE_PROFILE;
         if (isSlimFit) {
           console.log(`✅ Perfil verificado: SlimFit (${EDGE_PROFILE})`);
         } else {
