@@ -7,7 +7,7 @@ puppeteer.use(StealthPlugin());
 
 async function listarContratosVencendo() {
   console.log('\n═══════════════════════════════════════');
-  console.log('📋 Contratos vencendo no mês atual');
+  console.log('📋 Contratos vencendo na semana atual');
   console.log('═══════════════════════════════════════\n');
 
   const browser = await puppeteer.launch({
@@ -40,20 +40,39 @@ async function listarContratosVencendo() {
     await sleep(3000);
     console.log('✅ Login OK\n');
 
-    const segmentacaoUrl = `${config.evo.url}/#/app/slimfit/15/crm2/segmentacao`;
     console.log('📂 Navegando para Segmentação...');
-    await page.goto(segmentacaoUrl, { waitUntil: 'networkidle2', timeout: 30000 });
-    await sleep(4000);
+    await page.evaluate(() => {
+      window.location.hash = '#/app/slimfit/15/clientes/segmentacao/clientes';
+    });
+    await sleep(5000);
     await page.screenshot({ path: 'debug-segmentacao.png' });
 
-    console.log('🔍 Procurando segmento "Vencimento de Contrato Mês"...');
+    console.log('🔍 Procurando segmento "Vencimento de Contrato Semana Atual"...');
     const segmentoClicado = await page.evaluate(() => {
-      const links = document.querySelectorAll('a, li, span, div');
-      for (const el of links) {
+      const candidates = document.querySelectorAll('a, li, span');
+      for (const el of candidates) {
         const text = el.textContent?.trim() || '';
-        if (text.toLowerCase().includes('vencimento de contrato') && el.offsetWidth > 0) {
+        if (
+          text.toLowerCase().includes('vencimento de contrato semana') &&
+          el.offsetWidth > 0 &&
+          el.offsetHeight > 0
+        ) {
+          el.scrollIntoView();
           el.click();
-          return text;
+          return text.substring(0, 80);
+        }
+      }
+      // Fallback: elemento folha (sem filhos) com "vencimento de contrato"
+      const all = document.querySelectorAll('span, div');
+      for (const el of all) {
+        if (
+          el.children.length === 0 &&
+          el.textContent?.trim().toLowerCase().includes('vencimento de contrato') &&
+          el.offsetWidth > 0
+        ) {
+          el.scrollIntoView();
+          el.click();
+          return el.textContent.trim().substring(0, 80);
         }
       }
       return null;
@@ -65,7 +84,7 @@ async function listarContratosVencendo() {
       console.log(`✅ Clicado: "${segmentoClicado}"`);
     }
 
-    await sleep(4000);
+    await sleep(6000);
     await page.screenshot({ path: 'debug-contratos.png' });
 
     console.log('\n📊 Extraindo dados...');

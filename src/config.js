@@ -2,7 +2,7 @@ require('dotenv').config({ path: require('path').resolve(__dirname, '..', '.env'
 
 const config = {
   evo: {
-    url: process.env.EVO_URL || 'https://slimfit.w12app.com.br',
+    url: process.env.EVO_URL || 'https://evo5.w12app.com.br',
     email: process.env.EVO_EMAIL,
     password: process.env.EVO_PASSWORD,
     loginPath: process.env.EVO_LOGIN_PATH || '#/acesso/slimfit/autenticacao',
