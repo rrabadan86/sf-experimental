@@ -198,11 +198,12 @@ class EvoScraper {
   async changeDateFilter(dateStr) {
     console.log(`📅 Alterando filtro de data para: ${dateStr}...`);
 
-    // Parse da data DD/MM/YYYY
+    // Parse da data DD/MM/YYYY ou DD/MM/YY
     const parts = dateStr.split('/');
     const targetDay = parseInt(parts[0]);
     const targetMonth = parseInt(parts[1]) - 1; // 0-indexed
-    const targetYear = parseInt(parts[2]);
+    let targetYear = parseInt(parts[2]);
+    if (targetYear < 100) targetYear += 2000; // normaliza ano de 2 dígitos (26 → 2026)
 
     try {
       // 1. Clica no chip "Agendamentos" usando coordenada direta
@@ -514,8 +515,19 @@ class EvoScraper {
           }
         }
 
+        // Status (Presença, Falta, Confirmado, Pendente, Cancelado, etc.)
+        const statusKeywords = ['presença', 'falta', 'confirmado', 'cancelado', 'pendente', 'agendado', 'realizado'];
+        let status = '';
+        for (const text of cellTexts) {
+          const lower = (text || '').toLowerCase().trim();
+          if (statusKeywords.some(s => lower === s || lower.startsWith(s))) {
+            status = text.trim();
+            break;
+          }
+        }
+
         if (name) {
-          data.push({ id, name, activity, time, professor, date });
+          data.push({ id, name, activity, time, professor, date, status });
         }
       });
 
@@ -688,6 +700,55 @@ class EvoScraper {
       await this.sleep(1000);
     }
     return enriched;
+  }
+
+  /**
+   * Retorna a data de ontem no formato DD/MM/YYYY
+   */
+  getYesterdayDateStr() {
+    const d = new Date();
+    d.setDate(d.getDate() - 1);
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    return `${dd}/${mm}/${d.getFullYear()}`;
+  }
+
+  /**
+   * Busca aulas de ontem filtradas por STATUS = Presença.
+   * timeFilter: 'morning' (antes das 12h), 'afternoon' (a partir das 12h), 'all'
+   */
+  async getYesterdayPresenceClasses(timeFilter = 'all', dataOverride = null) {
+    const yesterdayStr = dataOverride || this.getYesterdayDateStr();
+
+    console.log('\n═══════════════════════════════════════');
+    console.log(`🎯 Follow-up: aulas de ontem (${yesterdayStr}) com Presença`);
+    console.log('═══════════════════════════════════════\n');
+
+    await this.navigateToExperimental();
+    await this.changeDateFilter(yesterdayStr);
+    await this.sleep(3000);
+
+    const allClasses = await this.extractClassList();
+    console.log(`   Total de aulas: ${allClasses.length}`);
+
+    const comPresenca = allClasses.filter(c =>
+      (c.status || '').toLowerCase().includes('presen')
+    );
+    console.log(`   Com Presença: ${comPresenca.length}`);
+
+    let filtered;
+    if (timeFilter === 'morning') {
+      filtered = comPresenca.filter(c => isTimeInRange(c.time, '00:00', '11:59'));
+      console.log(`   Manhã (até 11:59): ${filtered.length}`);
+    } else if (timeFilter === 'afternoon') {
+      filtered = comPresenca.filter(c => isTimeInRange(c.time, '12:00', '23:59'));
+      console.log(`   Tarde (a partir 12h): ${filtered.length}`);
+    } else {
+      filtered = comPresenca;
+    }
+
+    if (filtered.length === 0) return [];
+    return await this.enrichWithPhones(filtered);
   }
 
   sleep(ms) {

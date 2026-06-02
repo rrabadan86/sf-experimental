@@ -3,6 +3,7 @@ const config = require('./config');
 const EvoScraper = require('./evo-scraper');
 const WhatsAppSender = require('./whatsapp-sender');
 const keepAwake = require('./keep-awake');
+const { runFollowupMorning, runFollowupAfternoon } = require('./followup-experimental');
 const fs = require('fs');
 const path = require('path');
 
@@ -179,8 +180,8 @@ function checkMissedCrons() {
     },
     {
       name: 'Tarde (amanhã)',
-      cron: config.schedule.afternoon,  // '30 16 * * 0-5'
-      scheduledMinutes: 16 * 60 + 30,   // 16:30
+      cron: config.schedule.afternoon,  // '30 15 * * 0-5'
+      scheduledMinutes: 15 * 60 + 30,   // 15:30
       validDays: [0, 1, 2, 3, 4, 5],    // dom-sex
       executor: executeAfternoonJob,
     },
@@ -276,8 +277,44 @@ async function main() {
     });
   }, { timezone: 'America/Sao_Paulo' });
 
-  log(`📅 Job TARDE agendado: ${config.schedule.afternoon} (16:30 dom-sex)`);
+  log(`📅 Job TARDE agendado: ${config.schedule.afternoon} (15:30 dom-sex)`);
   console.log('   → Busca aulas de amanhã até 11:30');
+
+  // Schedule: 11:00 seg-sáb → Follow-up presença manhã (ontem antes das 12h)
+  cron.schedule(config.schedule.followupMorning, () => {
+    log('⏰ Cron disparado: Follow-up Manhã');
+    if (jobRunning) { log('⚠️  Follow-up Manhã ignorado — outro job em execução'); return; }
+    jobRunning = true;
+    const start = new Date();
+    runFollowupMorning()
+      .then(() => log('✅ Follow-up Manhã concluído'))
+      .catch(err => logError('Follow-up Manhã', err))
+      .finally(() => {
+        jobRunning = false;
+        log(`⏱️  Follow-up Manhã finalizado em ${((new Date() - start) / 1000).toFixed(1)}s\n`);
+      });
+  }, { timezone: 'America/Sao_Paulo' });
+
+  log(`📅 Job FOLLOW-UP MANHÃ agendado: ${config.schedule.followupMorning} (10:30 seg-sáb)`);
+  console.log('   → Follow-up de ontem (aulas antes das 12h) com Presença');
+
+  // Schedule: 17:00 seg-sáb → Follow-up presença tarde (ontem a partir das 12h)
+  cron.schedule(config.schedule.followupAfternoon, () => {
+    log('⏰ Cron disparado: Follow-up Tarde');
+    if (jobRunning) { log('⚠️  Follow-up Tarde ignorado — outro job em execução'); return; }
+    jobRunning = true;
+    const start = new Date();
+    runFollowupAfternoon()
+      .then(() => log('✅ Follow-up Tarde concluído'))
+      .catch(err => logError('Follow-up Tarde', err))
+      .finally(() => {
+        jobRunning = false;
+        log(`⏱️  Follow-up Tarde finalizado em ${((new Date() - start) / 1000).toFixed(1)}s\n`);
+      });
+  }, { timezone: 'America/Sao_Paulo' });
+
+  log(`📅 Job FOLLOW-UP TARDE agendado: ${config.schedule.followupAfternoon} (16:00 seg-sáb)`);
+  console.log('   → Follow-up de ontem (aulas a partir das 12h) com Presença');
 
   // ─── Heartbeat: log a cada 30 minutos para saber que o processo está vivo ───
   const HEARTBEAT_INTERVAL = 30 * 60 * 1000; // 30 min
